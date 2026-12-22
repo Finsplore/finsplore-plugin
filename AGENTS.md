@@ -23,7 +23,8 @@ mcp.json, .mcp.json         the MCP server URL (keep both, with the same URL)
 .claude-plugin/             Claude manifest
 .cursor-plugin/             Cursor manifest
 .codex-plugin/              ChatGPT and Codex manifest
-scripts/check.mjs           the one CI check (run: node scripts/check.mjs)
+scripts/check.mjs           the main CI check (run: node scripts/check.mjs)
+.github/scripts/            tests for the pull-request description check
 assets/logo.png             logo, referenced by the manifests
 ```
 
@@ -45,6 +46,33 @@ Keep `name` and `version` identical in every manifest. Change the server URL in 
 - Use Conventional Commits: `feat(skills): ...`, `fix(manifest): ...`, `docs: ...`, `chore: ...`.
 - Default branch is `main`. Follow the pull-request template.
 - Keep a change to one concern. Mention any platform whose manifest changed.
+
+### FP Agent pull requests
+
+Pull requests opened by `finsplore-agent[bot]` must say who asked for the change and where. Add this section at the end of the description, after the template. CI fails without it. Pull requests from people do not need it.
+
+```markdown
+## Request traceability
+
+| Field | Value |
+|---|---|
+| Requested by | <requester display name> |
+| Source | FP Agent Discord intake |
+| Channel / thread | [<exact thread name>](https://discord.com/channels/<server ID>/<thread ID>/<message ID>) (channel `<channel ID>` / thread `<thread ID>`) |
+| Agent session ID | <session ID> |
+| Raised as | finsplore-agent[bot] |
+```
+
+- Keep the heading, field names, `Source` and `Raised as` exactly as shown.
+- `Requested by` is the person who sent the original Discord request. Use their display name. Use their Discord user ID only if the display name is unavailable. Never use a later commenter, the repository or machine owner, the Jira reporter, the worker, or whoever announces the pull request.
+- `Channel / thread` links to the original request message in its Discord thread, with the channel and thread IDs in parentheses after the link. The link text is the exact thread name in Discord: do not shorten or reword it, and do not use an ID or a label such as `Discord thread`. Build the link only from the server, thread and message IDs in the request. Both thread IDs must match. The message ID is often the same as the thread ID, but check it.
+- If the thread name contains a backtick, `[`, `]`, `<` or `\`, write a `\` before it.
+- Never guess a missing value: ask the orchestrator for it. Empty values and placeholders (`TBD`, `n/a`, `<...>`) fail.
+- If a value cannot be found, keep the ones you have and write `unavailable` for the missing one only. The check fails until someone supplies it. The one exception is the requester's display name: use their Discord user ID instead.
+- Write a `|` inside a value as `\|`.
+- CI cannot tell whether the requester is the right person or the thread name is exact, so check both yourself.
+- To fix a failure, edit the description. The check runs again by itself. Re-running the old job does not help, because it reads the old description.
+- If you change the check, run `node --test .github/scripts/request-traceability.test.js`.
 
 ## Where to look
 
