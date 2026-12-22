@@ -29,3 +29,7 @@ jobs:
       - name: Content (secrets, private details, wording)
         if: ${{ !cancelled() }}
         run: node scripts/check.mjs content
+
+      - name: Request traceability check (its own tests)
+        if: ${{ !cancelled() }}
+        run: node --test .github/scripts/request-traceability.test.js

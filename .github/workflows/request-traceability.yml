@@ -1,0 +1,163 @@
+name: "CI: Request Traceability"
+
+# Pull requests opened by FP Agent must say who asked for the change and where.
+# People and other bots are not affected. AGENTS.md shows the section to add.
+#
+# Cases: .github/scripts/request-traceability.test.js.
+
+on:
+  pull_request:
+    types: [opened, edited, reopened, synchronize]
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+permissions:
+  pull-requests: read
+
+jobs:
+  check:
+    name: Request traceability
+    # Pull requests from people and other bots skip the job and use no runner.
+    if: github.event.pull_request.user.login == 'finsplore-agent[bot]'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      # Reads the description from the event. It never checks out the repository.
+      - uses: actions/github-script@v9
+        with:
+          script: |
+            const HEADING = '## Request traceability';
+            // null: any real value. A string: exactly that value.
+            const FIELDS = {
+              'Requested by': null,
+              'Source': 'FP Agent Discord intake',
+              'Channel / thread': null,
+              'Agent session ID': null,
+              'Raised as': 'finsplore-agent[bot]',
+            };
+
+            // A Discord mention such as <@123> is an ID, not a placeholder.
+            const isPlaceholder = (value) => {
+              const text = value.replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, '');
+              return (
+                /^(|x{3,}|((requester|display|requester display) )?name)$/i.test(text) ||
+                // Also with a note after it, such as "TBD (ask)".
+                /^(tba|tbd|tbc|todo|pending|unknown|unavailable|not (available|provided|known|set)|n[./]?a|none|null|undefined)(\s*[(:,;].*)?$/i.test(text) ||
+                /<(?![#@][!&]?\d+>)[^>]*>|\{\{.*\}\}|\$\{.*\}|^\[[A-Z_ ]+\]$/.test(value)
+              );
+            };
+
+            // A real name may start with "TODO:" or contain {{x}}, so only a whole placeholder
+            // fails. So does text with no letters besides IDs, URLs and label words, and an
+            // unescaped <tag>, which GitHub does not show.
+            const isReadableName = (name) =>
+              !/^[^\p{L}\p{N}]*(x{3,}|tba|tbd|tbc|todo|pending|unknown|n\/?a|none|null|undefined|not (available|provided|known|set))[^\p{L}\p{N}]*$/iu.test(name) &&
+              !/^(\{\{.*\}\}|\$\{.*\})$/.test(name) &&
+              !/(?<!\\)<[a-z/!?][^>]*>/i.test(name) &&
+              /\p{L}/u.test(
+                name
+                  .replace(/https?:\/\/\S*|&#?\w+;|\d+/gi, '')
+                  .replace(/(?<!\p{L})(the|exact|readable|discord|server|guild|channel|thread|message|name|title|link|url|id|here|unavailable)(?!\p{L})/giu, ''),
+              );
+
+            // [<thread name>](<link to the original message>) (channel `<ID>` / thread `<ID>`)
+            const threadLinkProblem = (value) => {
+              const id = '(\\d{17,20})';
+              // Brackets in the name are fine in pairs. AGENTS.md says what to escape.
+              const name = '((?:\\\\.|[^\\\\\\[\\]`]|\\[(?:\\\\.|[^\\\\\\[\\]`])*\\](?!\\())*)';
+              const match = value.match(
+                new RegExp(
+                  `^\\[${name}\\]\\(https://discord\\.com/channels/${id}/${id}/${id}\\)` +
+                    ` \\(channel \`${id}\` / thread \`${id}\`\\)$`,
+                ),
+              );
+              if (!match) {
+                return (
+                  'must be a link to the original Discord message, then the IDs: ' +
+                  '[<thread name>](https://discord.com/channels/<server ID>/<thread ID>/<message ID>)' +
+                  ' (channel `<channel ID>` / thread `<thread ID>`). Never guess an ID.'
+                );
+              }
+              const [, text, guild, target, message, channel, thread] = match;
+              if (!isReadableName(text)) {
+                return 'must use the exact Discord thread name as the link text, not an ID or a label.';
+              }
+              if (target !== thread) return 'has different thread IDs in the link and after it.';
+              // The message may have the thread's ID: a thread started from a message shares it.
+              if (new Set([guild, channel, thread]).size !== 3 || [guild, channel].includes(message)) {
+                return 'uses the same ID for two different things.';
+              }
+              return null;
+            };
+
+            // The agent, a role or a channel did not ask for the change.
+            const isNotAPerson = (value) =>
+              /^<(@&|#)\d+>$|\b(unavailable|unknown user)\b/i.test(value) ||
+              /^(finsplore|fp)agent(bot)?$/i.test(value.replace(/[^\p{L}\p{N}]/gu, ''));
+
+            // One word with a digit in it, such as 20260101_000000_abcdef12 or a UUID.
+            const isSessionId = (value) => /^(?=.*\d)[\w.:-]{8,}$/.test(value);
+
+            // Drop what GitHub does not render as a section: code fences and HTML
+            // comments (to the end of the text when unclosed), and indented code.
+            const lines = (context.payload.pull_request.body || '')
+              .replace(/\r\n?/g, '\n')
+              .replace(
+                /^ {0,3}(?:(`{3,}|~{3,})[^`\n]*\n[\s\S]*?(?:^ {0,3}\1[`~]*[ \t]*$|(?![\s\S]))|<!--[\s\S]*?(?:-->|(?![\s\S]))|(?:[-*+]|\d{1,9}[.)]) +(`{3,}|~{3,})[^`\n]*\n[\s\S]*?(?:^ *\2[`~]*[ \t]*$|(?![\s\S])))/gm,
+                '',
+              )
+              .split('\n')
+              .map((line) => (/^( {4}|\t)/.test(line) ? '' : line.trim()));
+
+            const problems = [];
+            const starts = lines.flatMap((line, i) => (/^##\s+request traceability[\s#]*$/i.test(line) ? [i] : []));
+            if (starts.length !== 1) {
+              problems.push(`"${HEADING}" must appear exactly once, found ${starts.length}.`);
+            } else {
+              const rest = lines.slice(starts[0] + 1);
+              const end = rest.findIndex((line) => /^#{1,2}\s/.test(line));
+              const section = end === -1 ? rest : rest.slice(0, end);
+              // GitHub shows a table only when a header and a separator come first.
+              const header = section.findIndex(
+                (line, i) =>
+                  /^\|\s*Field\s*\|\s*Value\s*\|$/i.test(line) &&
+                  /^\|\s*:?-+:?\s*\|\s*:?-+:?\s*\|$/.test(section[i + 1] || ''),
+              );
+              if (header === -1) problems.push('The section must be a table with a "Field | Value" header.');
+              const table = header === -1 ? [] : section.slice(header + 2);
+              const last = table.findIndex((line) => !line.startsWith('|'));
+              const rows = (last === -1 ? table : table.slice(0, last))
+                .map((line) => line.match(/^\|((?:\\.|[^|\\])*)\|((?:\\.|[^|\\])*)\|$/))
+                .filter(Boolean)
+                .map(([, name, value]) => [name.trim(), value.trim()]);
+
+              for (const [name, expected] of Object.entries(FIELDS)) {
+                const values = rows.filter(([field]) => field === name).map(([, value]) => value);
+                if (values.length !== 1) {
+                  problems.push(`"${name}" must appear exactly once, found ${values.length}.`);
+                } else if (expected !== null && values[0] !== expected) {
+                  problems.push(`"${name}" must be "${expected}".`);
+                } else if (values[0].length > 500) {
+                  problems.push(`"${name}" is too long.`);
+                } else if (name !== 'Channel / thread' && isPlaceholder(values[0])) {
+                  problems.push(`"${name}" is empty or a placeholder.`);
+                } else if (name === 'Requested by' && isNotAPerson(values[0])) {
+                  problems.push(`"${name}" must be the person who sent the request.`);
+                } else if (name === 'Agent session ID' && !isSessionId(values[0])) {
+                  problems.push(`"${name}" must be the session ID, such as 20260101_000000_abcdef12.`);
+                } else if (name === 'Channel / thread' && threadLinkProblem(values[0])) {
+                  problems.push(`"${name}" ${threadLinkProblem(values[0])}`);
+                }
+              }
+            }
+
+            if (problems.length > 0) {
+              core.setFailed(
+                `Request traceability is incomplete:\n- ${problems.join('\n- ')}\n` +
+                  'Edit the pull request description to fix it. The check runs again on every edit.',
+              );
+            } else {
+              core.info('Request traceability is complete.');
+            }
