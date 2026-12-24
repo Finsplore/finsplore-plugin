@@ -1,0 +1,32 @@
+name: "CI: Pull Request Title"
+
+on:
+  pull_request:
+    types: [opened, edited, reopened, synchronize, ready_for_review]
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  title:
+    name: Pull request title
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/github-script@v9
+        with:
+          script: |
+            const title = context.payload.pull_request.title;
+            const pattern = /^\[(?:FI-\d+|NO-JIRA)\] (?:feat|fix|docs|style|refactor|perf|test|build|ci|chore|revert)(?:\([a-z0-9][a-z0-9._/-]*\))?!?: \S.+$/;
+            if (!pattern.test(title)) {
+              core.setFailed(
+                'Use: [FI-123] type(optional-scope): short title. ' +
+                'Use [NO-JIRA] only when the work was explicitly approved without a Jira card.',
+              );
+            } else {
+              core.info('Pull request title follows the Finsplore convention.');
+            }
