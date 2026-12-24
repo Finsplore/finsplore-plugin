@@ -14,7 +14,7 @@ permissions:
 jobs:
   title:
     name: Pull request title
-    runs-on: ${{ fromJSON((vars.CI_VENDOR_LOCK != '1' || !contains(vars.CI_RUNNER_OVERRIDE, 'ubicloud')) && vars.CI_RUNNER_OVERRIDE || (startsWith(vars.CI_VENDOR_LABEL_SMALL || vars.CI_VENDOR_LABEL, 'ubicloud-') && vars.CI_VENDOR_LOCK != '1' && (vars.CI_VENDOR_SCOPE != 'protected' || github.ref_type == 'tag' || github.event_name == 'merge_group' || (github.head_ref || github.ref_name) == 'main' || startsWith(github.head_ref || github.ref_name, 'release/') || startsWith(github.head_ref || github.ref_name, 'hotfix/')) && !contains(vars.CI_VENDOR_LABEL_SMALL || vars.CI_VENDOR_LABEL, '"') && vars.CI_FORCE_HOSTED != 'true' && github.event.pull_request.head.repo.fork != true && format('["{0}"]', vars.CI_VENDOR_LABEL_SMALL || vars.CI_VENDOR_LABEL)) || '["self-hosted","linux","clean-per-job"]') }}
+    runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
       - uses: actions/github-script@v9
