@@ -27,13 +27,13 @@ A pull request raised by FP Agent (`finsplore-agent[bot]`) must end with exactly
 ```markdown
 ## Request traceability
 
-| Field | Value |
-|---|---|
-| Requested by | <original requester's Discord display name> |
-| Source | FP Agent Discord intake |
+| Field            | Value                                                                                                                                          |
+| ---------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
+| Requested by     | <original requester's Discord display name>                                                                                                    |
+| Source           | FP Agent Discord intake                                                                                                                        |
 | Channel / thread | [<exact thread name>](https://discord.com/channels/<guild ID>/<thread ID>/<origin message ID>) (channel `<channel ID>` / thread `<thread ID>`) |
-| Agent session ID | <orchestrator session ID> |
-| Raised as | finsplore-agent[bot] |
+| Agent session ID | <orchestrator session ID>                                                                                                                      |
+| Raised as        | finsplore-agent[bot]                                                                                                                           |
 ```
 
 Use the person who sent the original actionable request, not a later commenter, Jira reporter, repository owner, machine owner, or implementation worker. Copy trusted intake metadata exactly; never invent missing provenance. The existing request-traceability check is authoritative for the accepted format.
